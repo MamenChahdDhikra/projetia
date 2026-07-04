@@ -1,0 +1,135 @@
+.settings-bar {
+  position: fixed;
+  top: 16px;
+  inset-inline-end: 16px;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+}
+
+.settings-bar--inline {
+  position: static;
+  box-shadow: none;
+}
+
+.settings-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.settings-toggle {
+  display: flex;
+  background: var(--bg2);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.settings-option {
+  padding: 5px 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text3);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: 'Inter', sans-serif;
+  min-width: 32px;
+}
+
+.settings-option.active {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 2px 8px var(--primary-glow);
+}
+
+.settings-option:hover:not(.active) {
+  color: var(--text);
+}
+
+.settings-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border2);
+}
+
+.theme-switch {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.theme-switch-track {
+  display: flex;
+  align-items: center;
+  width: 44px;
+  height: 26px;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 999px;
+  padding: 3px;
+  transition: background 0.25s, border-color 0.25s;
+}
+
+.theme-switch-track.light {
+  background: rgba(251, 191, 36, 0.15);
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
+.theme-switch-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface2);
+  color: var(--primary);
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.theme-switch-track.light .theme-switch-thumb {
+  transform: translateX(18px);
+  color: var(--warning);
+}
+
+[dir="rtl"] .theme-switch-track.light .theme-switch-thumb {
+  transform: translateX(-18px);
+}
+
+@media (max-width: 480px) {
+  .settings-bar {
+    top: auto;
+    bottom: 16px;
+    inset-inline-end: 50%;
+    transform: translateX(50%);
+  }
+
+  [dir="rtl"] .settings-bar {
+    transform: translateX(-50%);
+  }
+
+  .settings-label {
+    display: none;
+  }
+}
