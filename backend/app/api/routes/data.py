@@ -3,8 +3,9 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, Query
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Query
 
+from app.api.deps import require_company_admin
 from app.db.repositories import (
     fetch_audit_logs,
     fetch_company_inventory,
@@ -32,7 +33,11 @@ from app.services.onboarding import import_company_data_csv, import_workers_csv
 from app.tools.policy_rag import search_policy_context
 
 
-router = APIRouter(prefix="/admin/companies/{company_id}", tags=["admin-data"])
+router = APIRouter(
+    prefix="/admin/companies/{company_id}",
+    tags=["admin-data"],
+    dependencies=[Depends(require_company_admin)],
+)
 
 
 @router.get("/details")

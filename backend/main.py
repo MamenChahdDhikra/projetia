@@ -68,8 +68,3 @@ async def root() -> dict[str, object]:
 @app.get("/health", tags=["system"])
 async def health_check() -> dict[str, str]:
     return {"status": "healthy", "api_version": settings.api_version}
-
-
-print("############")
-print(" API documentation: http://127.0.0.1:8000/docs")
-print("############")

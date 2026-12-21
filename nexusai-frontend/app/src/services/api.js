@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://127.0.0.1:8000/api/v1'
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/v1'
 
 // Helper function to handle API responses
 async function handleResponse(response) {
@@ -246,14 +246,18 @@ export async function createTicket(companyId, accessToken, subject, description,
 }
 
 // Get User Tickets
-export async function getUserTickets(externalUserId, limit = 50) {
-  const response = await fetch(`${API_BASE_URL}/tickets/user/${externalUserId}?limit=${limit}`)
+export async function getUserTickets(externalUserId, limit = 50, accessToken = localStorage.getItem('access_token')) {
+  const response = await fetch(`${API_BASE_URL}/tickets/user/${externalUserId}?limit=${limit}`, {
+    headers: accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {},
+  })
   return handleResponse(response)
 }
 
 // Get Company Tickets
-export async function getCompanyTickets(companyId, limit = 50) {
-  const response = await fetch(`${API_BASE_URL}/tickets/company/${companyId}?limit=${limit}`)
+export async function getCompanyTickets(companyId, limit = 50, accessToken = localStorage.getItem('access_token')) {
+  const response = await fetch(`${API_BASE_URL}/tickets/company/${companyId}?limit=${limit}`, {
+    headers: accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {},
+  })
   return handleResponse(response)
 }
 

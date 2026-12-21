@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import io
 import math
+import re
 from functools import lru_cache
 from dataclasses import dataclass
 from typing import Any
@@ -11,7 +12,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 
 from app.core.config import get_settings
-from app.db.repositories import insert_policy_chunks, insert_policy_document
+from app.db.repositories import fetch_policy_chunks, insert_policy_chunks, insert_policy_document
 
 
 @dataclass(slots=True)
@@ -170,28 +171,33 @@ def ingest_policy_pdf(
         chunk_overlap=settings.policy_chunk_overlap,
     )
 
-    embeddings = get_embeddings()
-    index = _pinecone_client()
     namespace = _namespace_for_company(company_id)
+    chunks_upserted = 0
 
-    vector_payloads: list[dict[str, Any]] = []
-    texts = [chunk.text for chunk in chunks]
-    embedded_vectors = embeddings.embed_documents(texts)
+    if settings.pinecone_api_key:
+        embeddings = get_embeddings()
+        index = _pinecone_client()
+        vector_payloads: list[dict[str, Any]] = []
+        texts = [chunk.text for chunk in chunks]
+        embedded_vectors = embeddings.embed_documents(texts)
 
-    for chunk, vector in zip(chunks, embedded_vectors, strict=True):
-        metadata = {
-            "company_id": company_id,
-            "department": department,
-            "source_name": source_name,
-            "filename": filename,
-            "page_number": chunk.metadata["page_number"],
-            "chunk_index": chunk.metadata["chunk_index"],
-            "text": chunk.text,
-        }
-        vector_payloads.append({"id": f"{company_id}:{chunk.chunk_id}", "values": vector, "metadata": metadata})
+        for chunk, vector in zip(chunks, embedded_vectors, strict=True):
+            metadata = {
+                "company_id": company_id,
+                "department": department,
+                "source_name": source_name,
+                "filename": filename,
+                "page_number": chunk.metadata["page_number"],
+                "chunk_index": chunk.metadata["chunk_index"],
+                "text": chunk.text,
+            }
+            vector_payloads.append({"id": f"{company_id}:{chunk.chunk_id}", "values": vector, "metadata": metadata})
 
-    if vector_payloads:
-        index.upsert(vectors=vector_payloads, namespace=namespace)
+        if vector_payloads:
+            index.upsert(vectors=vector_payloads, namespace=namespace)
+            chunks_upserted = len(vector_payloads)
+    else:
+        chunks_upserted = len(chunks)
 
     insert_policy_chunks(
         company_id=company_id,
@@ -221,15 +227,59 @@ def ingest_policy_pdf(
         department=department,
         source_name=source_name,
         filename=filename,
-        chunk_count=len(vector_payloads),
+        chunk_count=len(chunks),
         metadata={"namespace": namespace, "page_count": len(pages)},
     )
 
     return {
         "namespace": namespace,
-        "chunks_upserted": len(vector_payloads),
+        "chunks_upserted": chunks_upserted,
         "page_count": len(pages),
     }
+
+
+def _tokenize(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def _local_policy_search(
+    *,
+    company_id: str,
+    department: str,
+    query: str,
+    top_k: int,
+) -> list[dict[str, Any]]:
+    chunks = fetch_policy_chunks(company_id, department, limit=200)
+    query_tokens = _tokenize(query)
+    if not query_tokens:
+        return []
+
+    scored: list[dict[str, Any]] = []
+    for chunk in chunks:
+        text = str(chunk.get("chunk_text") or "")
+        chunk_tokens = _tokenize(text)
+        overlap = len(query_tokens & chunk_tokens)
+        if not overlap:
+            continue
+        score = overlap / len(query_tokens)
+        scored.append(
+            {
+                "id": chunk.get("id"),
+                "score": score,
+                "metadata": {
+                    "company_id": company_id,
+                    "department": department,
+                    "source_name": chunk.get("source_name"),
+                    "filename": chunk.get("filename"),
+                    "page_number": chunk.get("page_number"),
+                    "chunk_index": chunk.get("chunk_index"),
+                },
+                "text": text,
+            }
+        )
+
+    scored.sort(key=lambda item: item["score"], reverse=True)
+    return scored[:top_k]
 
 
 def search_policy_context(
@@ -239,17 +289,34 @@ def search_policy_context(
     query: str,
     top_k: int = 5,
 ) -> list[dict[str, Any]]:
-    index = _pinecone_client()
-    embeddings = get_embeddings()
-    namespace = _namespace_for_company(company_id)
-    query_vector = embeddings.embed_query(query)
+    settings = get_settings()
+    if not settings.pinecone_api_key:
+        return _local_policy_search(
+            company_id=company_id,
+            department=department,
+            query=query,
+            top_k=top_k,
+        )
 
-    response = index.query(
-        vector=query_vector,
-        top_k=top_k,
-        namespace=namespace,
-        include_metadata=True,
-    )
+    try:
+        index = _pinecone_client()
+        embeddings = get_embeddings()
+        namespace = _namespace_for_company(company_id)
+        query_vector = embeddings.embed_query(query)
+
+        response = index.query(
+            vector=query_vector,
+            top_k=top_k,
+            namespace=namespace,
+            include_metadata=True,
+        )
+    except Exception:
+        return _local_policy_search(
+            company_id=company_id,
+            department=department,
+            query=query,
+            top_k=top_k,
+        )
 
     matches = _value(response, "matches", []) or []
     results: list[dict[str, Any]] = []

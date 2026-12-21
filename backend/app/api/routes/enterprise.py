@@ -5,10 +5,11 @@ import uuid
 
 import json
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 
 from app.agents.graph import get_workflow_graph, initial_workflow_state
+from app.api.deps import get_auth_session, require_company_admin
 from app.core.config import get_settings
 from app.db.repositories import (
     count_actor_requests,
@@ -192,7 +193,14 @@ async def ingest_policy_endpoint(
     department: str = Form(...),
     source_name: str = Form(...),
     file: UploadFile = File(...),
+    authorization: str | None = Header(default=None),
 ) -> PolicyIngestionResponse:
+    session = await get_auth_session(authorization)
+    if str(session.get("company_id") or "") != str(company_id):
+        raise HTTPException(status_code=403, detail="Access token is not valid for this company.")
+    if str(session.get("actor_type") or "") != "company_admin" and str(session.get("user_role") or "") not in {"admin", "company_admin"}:
+        raise HTTPException(status_code=403, detail="Company admin access is required.")
+
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
@@ -219,7 +227,11 @@ async def ingest_policy_endpoint(
     )
 
 
-@router.get("/admin/dashboard/status/{company_id}", response_model=DashboardStatusResponse)
+@router.get(
+    "/admin/dashboard/status/{company_id}",
+    response_model=DashboardStatusResponse,
+    dependencies=[Depends(require_company_admin)],
+)
 async def dashboard_status(company_id: str) -> DashboardStatusResponse:
     logs = await asyncio.to_thread(fetch_audit_logs, company_id)
     latest = logs[0] if logs else {}
@@ -235,16 +247,23 @@ async def dashboard_status(company_id: str) -> DashboardStatusResponse:
 @router.post("/tickets/create", response_model=TicketCreateResponse)
 async def create_ticket_endpoint(request: TicketCreateRequest) -> TicketCreateResponse:
     # Validate access token if provided
+    session = None
     if request.access_token:
         session = await asyncio.to_thread(fetch_auth_session, request.access_token)
         if session is None:
             raise HTTPException(status_code=401, detail="Invalid or expired access token.")
+        if str(session.get("actor_type") or "") == "external_user":
+            request.external_user_id = str(session.get("actor_id") or "") or None
     
     # Create ticket in database
+    external_user_id = request.external_user_id
+    if session is not None and str(session.get("actor_type") or "") != "external_user":
+        external_user_id = external_user_id or str(session.get("actor_id") or "") or None
+
     ticket = await asyncio.to_thread(
         create_ticket,
         company_id=request.company_id,
-        external_user_id=request.external_user_id,
+        external_user_id=external_user_id,
         subject=request.subject,
         description=request.description,
         priority=request.priority,
@@ -262,12 +281,17 @@ async def create_ticket_endpoint(request: TicketCreateRequest) -> TicketCreateRe
 
 
 @router.get("/tickets/user/{external_user_id}")
-async def get_user_tickets(external_user_id: str, limit: int = 50):
+async def get_user_tickets(external_user_id: str, limit: int = 50, authorization: str | None = Header(default=None)):
+    session = await get_auth_session(authorization)
+    actor_type = str(session.get("actor_type") or "")
+    actor_id = str(session.get("actor_id") or "")
+    if actor_type != "external_user" or actor_id != str(external_user_id):
+        raise HTTPException(status_code=403, detail="Access token is not valid for this user.")
     tickets = await asyncio.to_thread(fetch_tickets_by_user, external_user_id, limit)
     return {"tickets": tickets}
 
 
-@router.get("/tickets/company/{company_id}")
+@router.get("/tickets/company/{company_id}", dependencies=[Depends(require_company_admin)])
 async def get_company_tickets(company_id: str, limit: int = 50):
     tickets = await asyncio.to_thread(fetch_tickets_by_company, company_id, limit)
     return {"tickets": tickets}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from app.core.config import get_settings
 from app.db.enterprise import enterprise_connection
 
 
@@ -255,6 +256,8 @@ DDL_STATEMENTS = (
 
 
 def init_db() -> None:
+    if not get_settings().database_url:
+        return
     with enterprise_connection() as conn:
         with conn.cursor() as cursor:
             for statement in DDL_STATEMENTS:

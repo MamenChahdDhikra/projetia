@@ -14,6 +14,8 @@ settings = get_settings()
 
 @contextmanager
 def enterprise_connection() -> Iterator[psycopg.Connection]:
+    if not settings.database_url:
+        raise RuntimeError("DATABASE_URL is not configured. Copy backend/.env.example to backend/.env and set it.")
     conn = psycopg.connect(settings.database_url, row_factory=dict_row)
     try:
         yield conn

@@ -17,7 +17,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Enterprise Multi-Agent Platform"
     api_version: str = "v1"
-    database_url: str = Field(..., description="Neon Serverless Postgres connection string")
+    database_url: str | None = Field(default=None, description="Neon Serverless Postgres connection string")
 
     pinecone_api_key: str | None = None
     pinecone_index_name: str = "enterprise-policy-index"
