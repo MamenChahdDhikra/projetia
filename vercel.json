@@ -1,0 +1,9 @@
+{
+  "framework": "vite",
+  "installCommand": "cd nexusai-frontend/app && npm ci",
+  "buildCommand": "cd nexusai-frontend/app && npm run build",
+  "outputDirectory": "nexusai-frontend/app/dist",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
