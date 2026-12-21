@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Enterprise Multi-Agent Platform"
     api_version: str = "v1"
+    cors_origin_regex: str = r"^https?://(localhost|127\.0\.0\.1|[a-z0-9-]+\.vercel\.app)(:\d+)?$"
     database_url: str | None = Field(default=None, description="Neon Serverless Postgres connection string")
 
     pinecone_api_key: str | None = None
